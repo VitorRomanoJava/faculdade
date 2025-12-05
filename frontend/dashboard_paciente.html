@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicBook - Dashboard Paciente</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card" style="max-width: 960px; width: 100%;">
+        <h1 class="title">Painel do Paciente</h1>
+        <p class="subtitle">Veja suas consultas e agende novas.</p>
+
+        <div id="mensagem" class="message" aria-live="polite"></div>
+        <div class="message" id="perfil"></div>
+
+        <div class="grid grid-2">
+          <div>
+            <h3>Agendar nova consulta</h3>
+            <form id="agendarForm">
+              <label>
+                ID do médico
+                <input type="number" name="medico_id" required min="1" />
+              </label>
+              <label>
+                ID da clínica (opcional)
+                <input type="number" name="clinica_id" min="1" />
+              </label>
+              <label>
+                Tipo
+                <select name="tipo">
+                  <option value="CLINICA">Clínica</option>
+                  <option value="TELEMEDICINA">Telemedicina</option>
+                </select>
+              </label>
+              <label>
+                Data
+                <input type="date" name="data_consulta" required />
+              </label>
+              <label>
+                Hora de início
+                <input type="time" name="hora_inicio" required />
+              </label>
+              <label>
+                Observações
+                <input type="text" name="observacoes" />
+              </label>
+              <button class="btn" type="submit">Agendar</button>
+            </form>
+          </div>
+
+          <div>
+            <h3>Consultas futuras</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Médico</th>
+                  <th>Data</th>
+                  <th>Hora</th>
+                  <th>Status</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="consultasFuturasBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3>Consultas passadas</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Médico</th>
+                <th>Data</th>
+                <th>Hora</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="consultasPassadasBody"></tbody>
+          </table>
+        </div>
+
+        <div>
+          <h3>Notificações</h3>
+          <p class="subtitle">Simulação: mensagens registradas no backend (não envia e-mail).</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Mensagem</th>
+                <th>Tipo</th>
+                <th>Data</th>
+              </tr>
+            </thead>
+            <tbody id="notificacoesBody"></tbody>
+          </table>
+        </div>
+
+        <p class="link-back"><a href="index.html">Sair</a></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      function makeDateTime(dateStr, timeStr) {
+        return new Date(`${dateStr}T${timeStr || "00:00"}`);
+      }
+
+      const user = requireUserSession();
+      if (user) {
+        document.getElementById("perfil").textContent = `Olá, ${user.nome} (ID ${user.id}) - Tipo: ${user.tipo_usuario}`;
+
+        async function loadConsultas() {
+          try {
+            const data = await getJson(`/consultas?user_id=${user.id}&tipo_usuario=${user.tipo_usuario}`);
+            renderConsultas(data.consultas || []);
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        function renderConsultas(lista) {
+          const hoje = new Date();
+          const futurasEl = document.getElementById("consultasFuturasBody");
+          const passadasEl = document.getElementById("consultasPassadasBody");
+          futurasEl.innerHTML = "";
+          passadasEl.innerHTML = "";
+
+          lista.forEach((c) => {
+            const dt = makeDateTime(c.data_consulta, c.hora_inicio);
+            const linha = document.createElement("tr");
+            linha.innerHTML = `
+              <td>${c.id}</td>
+              <td>${c.medico_id}</td>
+              <td>${c.data_consulta}</td>
+              <td>${c.hora_inicio}</td>
+              <td>${c.status}</td>
+              ${dt >= hoje && c.status !== "CANCELADA" ? `<td><button data-id="${c.id}" class="btn btn-secondary btn-cancel">Cancelar</button></td>` : "<td>-</td>"}
+            `;
+            if (dt >= hoje) {
+              futurasEl.appendChild(linha);
+            } else {
+              linha.removeChild(linha.lastElementChild);
+              passadasEl.appendChild(linha);
+            }
+          });
+
+          document.querySelectorAll(".btn-cancel").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              const id = btn.getAttribute("data-id");
+              try {
+                await postJson(`/consultas/${id}/cancelar`, {});
+                showMessage("mensagem", "Consulta cancelada.", false);
+                loadConsultas();
+              } catch (err) {
+                showMessage("mensagem", err.message, true);
+              }
+            });
+          });
+        }
+
+        document.getElementById("agendarForm").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const form = ev.target;
+          const payload = {
+            paciente_id: user.id,
+            medico_id: Number(form.medico_id.value),
+            clinica_id: form.clinica_id.value ? Number(form.clinica_id.value) : null,
+            data_consulta: form.data_consulta.value,
+            hora_inicio: form.hora_inicio.value,
+            tipo: form.tipo.value,
+            observacoes: form.observacoes.value || null,
+          };
+          try {
+            await postJson("/consultas", payload);
+            showMessage("mensagem", "Consulta agendada com sucesso!", false);
+            form.reset();
+            loadConsultas();
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        });
+
+        async function loadNotificacoes() {
+          try {
+            const data = await getJson(`/notificacoes?usuario_id=${user.id}`);
+            const body = document.getElementById("notificacoesBody");
+            body.innerHTML = "";
+            (data.notificacoes || []).forEach((n) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${n.mensagem}</td><td>${n.tipo_evento || "-"}</td><td>${n.criado_em}</td>`;
+              body.appendChild(tr);
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        loadConsultas();
+        loadNotificacoes();
+      }
+    </script>
+  </body>
+</html>

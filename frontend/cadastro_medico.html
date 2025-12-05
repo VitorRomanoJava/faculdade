@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicBook - Cadastro Médico</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card">
+        <h1 class="title">Cadastro de Médico</h1>
+        <p class="subtitle">Preencha seus dados profissionais.</p>
+
+        <div id="mensagem" class="message" aria-live="polite"></div>
+
+        <form id="cadastroMedicoForm">
+          <label>
+            Nome completo
+            <input type="text" name="nome" required />
+          </label>
+          <label>
+            E-mail
+            <input type="email" name="email" required />
+          </label>
+          <label>
+            Senha
+            <input type="password" name="senha" required />
+          </label>
+          <label>
+            CRM
+            <input type="text" name="crm" required />
+          </label>
+          <label>
+            Especialidade
+            <input type="text" name="especialidade" required />
+          </label>
+          <label>
+            ID da clínica (opcional)
+            <input type="number" name="clinica_id" min="1" />
+          </label>
+          <button class="btn" type="submit">Cadastrar</button>
+        </form>
+
+        <p class="link-back"><a href="index.html">Voltar</a></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      document.getElementById("cadastroMedicoForm").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const form = ev.target;
+
+        const payload = {
+          nome: form.nome.value,
+          email: form.email.value,
+          senha: form.senha.value,
+          tipo_usuario: "MEDICO",
+          crm: form.crm.value,
+          especialidade: form.especialidade.value,
+          clinica_id: form.clinica_id.value ? Number(form.clinica_id.value) : null,
+        };
+
+        try {
+          const data = await postJson("/auth/register", payload);
+          showMessage("mensagem", `Cadastro feito! ID: ${data.id}`, false);
+        } catch (err) {
+          showMessage("mensagem", err.message, true);
+        }
+      });
+    </script>
+  </body>
+</html>

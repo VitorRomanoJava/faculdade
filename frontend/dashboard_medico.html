@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicBook - Dashboard Médico</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card" style="max-width: 1080px; width: 100%;">
+        <h1 class="title">Painel do Médico</h1>
+        <p class="subtitle">Veja suas consultas e gerencie disponibilidade.</p>
+
+        <div id="mensagem" class="message" aria-live="polite"></div>
+        <div id="perfil" class="message"></div>
+
+        <div class="grid grid-3">
+          <div>
+            <h3>Consultas de hoje</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Paciente</th>
+                  <th>Hora</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="consultasHojeBody"></tbody>
+            </table>
+          </div>
+
+          <div>
+            <h3>Consultar por data</h3>
+            <label>
+              Data
+              <input type="date" id="filtroData" />
+            </label>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Paciente</th>
+                  <th>Data</th>
+                  <th>Hora</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="consultasFiltroBody"></tbody>
+            </table>
+          </div>
+
+          <div>
+            <h3>Disponibilidade</h3>
+            <form id="dispForm">
+              <label>
+                Dia da semana (0=Dom, 6=Sáb)
+                <input type="number" name="dia_semana" min="0" max="6" required />
+              </label>
+              <label>
+                Hora início
+                <input type="time" name="hora_inicio" required />
+              </label>
+              <label>
+                Hora fim
+                <input type="time" name="hora_fim" required />
+              </label>
+              <button class="btn" type="submit">Salvar disponibilidade</button>
+            </form>
+
+            <h4>Minhas disponibilidades</h4>
+            <table>
+              <thead>
+                <tr>
+                  <th>Dia</th>
+                  <th>Início</th>
+                  <th>Fim</th>
+                </tr>
+              </thead>
+              <tbody id="dispBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3>Relatórios</h3>
+          <p class="subtitle">Consultas por médico (período opcional). O próprio médico pode ver seu total na tabela.</p>
+          <div class="grid grid-3">
+            <label>
+              Data início
+              <input type="date" id="repInicio" />
+            </label>
+            <label>
+              Data fim
+              <input type="date" id="repFim" />
+            </label>
+            <div style="display: flex; align-items: flex-end;">
+              <button class="btn" id="btnCarregarRelatorio" type="button">Carregar</button>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Médico ID</th>
+                <th>Total de consultas</th>
+              </tr>
+            </thead>
+            <tbody id="relatorioBody"></tbody>
+          </table>
+        </div>
+
+        <p class="link-back"><a href="index.html">Sair</a></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      const user = requireUserSession();
+      if (user) {
+        if (user.tipo_usuario !== "MEDICO") {
+          alert("Apenas médicos podem acessar este painel.");
+        }
+
+        document.getElementById("perfil").textContent = `Olá, Dr(a). ${user.nome} (ID ${user.id})`;
+
+        let consultasCache = [];
+
+        async function loadConsultas() {
+          try {
+            const data = await getJson(`/consultas?user_id=${user.id}&tipo_usuario=${user.tipo_usuario}`);
+            consultasCache = data.consultas || [];
+            renderHoje();
+            renderFiltro();
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        function renderHoje() {
+          const hoje = new Date().toISOString().slice(0, 10);
+          const body = document.getElementById("consultasHojeBody");
+          body.innerHTML = "";
+          consultasCache
+            .filter((c) => c.data_consulta === hoje)
+            .forEach((c) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${c.id}</td><td>${c.paciente_id}</td><td>${c.hora_inicio}</td><td>${c.status}</td>`;
+              body.appendChild(tr);
+            });
+        }
+
+        function renderFiltro() {
+          const filtro = document.getElementById("filtroData").value;
+          const body = document.getElementById("consultasFiltroBody");
+          body.innerHTML = "";
+          consultasCache
+            .filter((c) => (filtro ? c.data_consulta === filtro : true))
+            .forEach((c) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${c.id}</td><td>${c.paciente_id}</td><td>${c.data_consulta}</td><td>${c.hora_inicio}</td><td>${c.status}</td>`;
+              body.appendChild(tr);
+            });
+        }
+
+        document.getElementById("filtroData").addEventListener("change", renderFiltro);
+
+        async function loadDisponibilidade() {
+          try {
+            const data = await getJson(`/disponibilidade/${user.id}`);
+            const body = document.getElementById("dispBody");
+            body.innerHTML = "";
+            (data.disponibilidade || []).forEach((d) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${d.dia_semana}</td><td>${d.hora_inicio}</td><td>${d.hora_fim}</td>`;
+              body.appendChild(tr);
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        document.getElementById("dispForm").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const form = ev.target;
+          const payload = {
+            medico_id: user.id,
+            dia_semana: Number(form.dia_semana.value),
+            hora_inicio: form.hora_inicio.value,
+            hora_fim: form.hora_fim.value,
+          };
+          try {
+            await postJson("/disponibilidade", payload);
+            showMessage("mensagem", "Disponibilidade salva!", false);
+            form.reset();
+            loadDisponibilidade();
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        });
+
+        async function loadRelatorio() {
+          const inicio = document.getElementById("repInicio").value;
+          const fim = document.getElementById("repFim").value;
+          const params = new URLSearchParams();
+          if (inicio) params.append("inicio", inicio);
+          if (fim) params.append("fim", fim);
+          try {
+            const data = await getJson(`/relatorios/consultas_por_medico?${params.toString()}`);
+            const body = document.getElementById("relatorioBody");
+            body.innerHTML = "";
+            (data.resultado || []).forEach((r) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${r.medico_id}</td><td>${r.total}</td>`;
+              body.appendChild(tr);
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        document.getElementById("btnCarregarRelatorio").addEventListener("click", loadRelatorio);
+
+        loadConsultas();
+        loadDisponibilidade();
+        loadRelatorio();
+      }
+    </script>
+  </body>
+</html>

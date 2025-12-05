@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicBook - Dashboard Admin</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card" style="max-width: 1200px; width: 100%;">
+        <h1 class="title">Painel do Administrador</h1>
+        <p class="subtitle">Gestão simples de usuários, clínicas e relatórios.</p>
+
+        <div id="mensagem" class="message" aria-live="polite"></div>
+
+        <div id="perfil" class="message"></div>
+        <div class="grid grid-2">
+          <div>
+            <h3>Usuários</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nome</th>
+                  <th>Email</th>
+                  <th>Tipo</th>
+                </tr>
+              </thead>
+              <tbody id="usuariosBody"></tbody>
+            </table>
+          </div>
+          <div>
+            <h3>Clínicas</h3>
+            <form id="clinicaForm">
+              <label>
+                Nome
+                <input type="text" name="nome" required />
+              </label>
+              <label>
+                Endereço
+                <input type="text" name="endereco" />
+              </label>
+              <label>
+                Telefone
+                <input type="text" name="telefone" />
+              </label>
+              <label>
+                Email
+                <input type="email" name="email" />
+              </label>
+              <button class="btn" type="submit">Criar clínica</button>
+            </form>
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nome</th>
+                  <th>Contato</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="clinicasBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>Relatórios</h3>
+          <p class="subtitle">Consultas por médico e por tipo em período opcional.</p>
+          <div class="grid grid-3">
+            <label>
+              Data início
+              <input type="date" id="repInicio" />
+            </label>
+            <label>
+              Data fim
+              <input type="date" id="repFim" />
+            </label>
+            <div style="display: flex; align-items: flex-end;">
+              <button class="btn" id="btnCarregarRelatorios" type="button">Carregar relatórios</button>
+            </div>
+          </div>
+          <div class="grid grid-2">
+            <div>
+              <h4>Consultas por médico</h4>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Médico ID</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody id="repMedicoBody"></tbody>
+              </table>
+            </div>
+            <div>
+              <h4>Consultas por tipo</h4>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Tipo</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody id="repTipoBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <p class="link-back"><a href="index.html">Sair</a></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      const user = requireUserSession();
+      if (user) {
+        if (user.tipo_usuario !== "ADMIN") {
+          alert("Apenas administradores podem acessar este painel.");
+        }
+        document.getElementById("perfil").textContent = `Olá, ${user.nome} (ADMIN)`;
+
+        async function loadUsuarios() {
+          try {
+            const data = await getJson("/admin/usuarios");
+            const body = document.getElementById("usuariosBody");
+            body.innerHTML = "";
+            (data.usuarios || []).forEach((u) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${u.id}</td><td>${u.nome}</td><td>${u.email}</td><td>${u.tipo_usuario}</td>`;
+              body.appendChild(tr);
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        async function loadClinicas() {
+          try {
+            const data = await getJson("/admin/clinicas");
+            const body = document.getElementById("clinicasBody");
+            body.innerHTML = "";
+            (data.clinicas || []).forEach((c) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `
+                <td>${c.id}</td>
+                <td>${c.nome}</td>
+                <td>${c.telefone || "-"} / ${c.email || "-"}</td>
+                <td><button class="btn btn-secondary btn-del" data-id="${c.id}">Remover</button></td>
+              `;
+              body.appendChild(tr);
+            });
+
+            document.querySelectorAll(".btn-del").forEach((btn) => {
+              btn.addEventListener("click", async () => {
+                const id = btn.getAttribute("data-id");
+                if (!confirm("Remover clínica " + id + "?")) return;
+                try {
+                  await deleteJson(`/admin/clinicas/${id}`);
+                  showMessage("mensagem", "Clínica removida.", false);
+                  loadClinicas();
+                } catch (err) {
+                  showMessage("mensagem", err.message, true);
+                }
+              });
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        document.getElementById("clinicaForm").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          const form = ev.target;
+          const payload = {
+            nome: form.nome.value,
+            endereco: form.endereco.value || null,
+            telefone: form.telefone.value || null,
+            email: form.email.value || null,
+          };
+          try {
+            await postJson("/admin/clinicas", payload);
+            showMessage("mensagem", "Clínica criada!", false);
+            form.reset();
+            loadClinicas();
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        });
+
+        async function loadRelatorios() {
+          const inicio = document.getElementById("repInicio").value;
+          const fim = document.getElementById("repFim").value;
+          const params = new URLSearchParams();
+          if (inicio) params.append("inicio", inicio);
+          if (fim) params.append("fim", fim);
+          const qs = params.toString();
+          try {
+            const porMedico = await getJson(`/relatorios/consultas_por_medico?${qs}`);
+            const porTipo = await getJson(`/relatorios/consultas_por_tipo?${qs}`);
+
+            const bodyM = document.getElementById("repMedicoBody");
+            bodyM.innerHTML = "";
+            (porMedico.resultado || []).forEach((r) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${r.medico_id}</td><td>${r.total}</td>`;
+              bodyM.appendChild(tr);
+            });
+
+            const bodyT = document.getElementById("repTipoBody");
+            bodyT.innerHTML = "";
+            (porTipo.resultado || []).forEach((r) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = `<td>${r.tipo}</td><td>${r.total}</td>`;
+              bodyT.appendChild(tr);
+            });
+          } catch (err) {
+            showMessage("mensagem", err.message, true);
+          }
+        }
+
+        document.getElementById("btnCarregarRelatorios").addEventListener("click", loadRelatorios);
+
+        loadUsuarios();
+        loadClinicas();
+        loadRelatorios();
+      }
+    </script>
+  </body>
+</html>

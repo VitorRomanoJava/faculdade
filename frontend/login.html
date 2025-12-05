@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClinicBook - Login</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card">
+        <h1 class="title">Login</h1>
+        <p class="subtitle">Acesse com seu e-mail e senha.</p>
+
+        <div id="mensagem" class="message" aria-live="polite"></div>
+
+        <form id="loginForm">
+          <label>
+            E-mail
+            <input type="email" name="email" required />
+          </label>
+          <label>
+            Senha
+            <input type="password" name="senha" required />
+          </label>
+          <button class="btn" type="submit">Entrar</button>
+        </form>
+
+        <p class="link-back"><a href="index.html">Voltar</a></p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+    <script>
+      document.getElementById("loginForm").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+
+        const form = ev.target;
+        const payload = {
+          email: form.email.value,
+          senha: form.senha.value,
+        };
+
+        try {
+          const data = await postJson("/auth/login", payload);
+
+          showMessage("mensagem", `Login ok! Olá, ${data.nome} (${data.tipo_usuario}).`, false);
+          saveUserSession({
+            id: data.id,
+            nome: data.nome,
+            tipo_usuario: data.tipo_usuario,
+          });
+          redirectByRole(data.tipo_usuario);
+        } catch (err) {
+          showMessage("mensagem", err.message, true);
+        }
+      });
+    </script>
+  </body>
+</html>
